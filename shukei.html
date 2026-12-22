@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>新年安全祈願 出欠の集計</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#b80f24">
+<style>
+:root{color-scheme:light;--red:#b80f24;--gold:#e9bd55;--ink:#2b1a17;--line:#e3d3c6}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#fffdf8;color:var(--ink);font:16px/1.6 "Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}
+header{background:var(--red);color:#fff;padding:20px 16px;border-bottom:5px solid var(--gold)}
+header>*,main{max-width:760px;margin-inline:auto}
+h1{margin:0 auto;font-size:25px;line-height:1.3}
+header p{margin:4px auto 0}
+main{padding:20px 16px calc(40px + env(safe-area-inset-bottom))}
+label{display:block;font-weight:700;margin-bottom:6px}
+input,select,button{font:inherit;font-size:16px;min-height:48px;border-radius:6px}
+input,select{width:100%;padding:0 12px;border:1.5px solid #b79c86;background:#fff;color:var(--ink)}
+button{padding:0 16px;border:1.5px solid #b79c86;background:#fff;color:var(--ink);font-weight:700;cursor:pointer}
+.main{background:var(--gold);border-color:var(--gold)}
+:focus-visible{outline:3px solid #1f5fa8;outline-offset:2px}
+#login{max-width:420px;margin:24px auto}
+#login button{width:100%;margin-top:12px}
+.nums{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;margin:0 0 20px}
+.nums div{padding:12px;border-radius:6px;background:#f6ebdf}
+.nums div:first-child{background:var(--red);color:#fff}
+.nums dt{font-size:15px}.nums dd{margin:0;font-size:38px;line-height:1.15;font-weight:700}
+.nums small{font-size:16px}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:20px}
+ul{list-style:none;margin:16px 0 0;padding:0;border-top:1px solid var(--line)}
+li{display:grid;grid-template-columns:3.6em 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+li b{text-align:center;padding:5px 0;border-radius:4px;background:var(--red);color:#fff}
+li b.no{background:#ddd2ca;color:var(--ink)}
+li p{margin:0;overflow-wrap:anywhere}li small{color:#6d5650;font-size:13px}
+li button{padding:0 12px;font-weight:400}
+.msg{min-height:1.6em;margin:10px 0;color:var(--red);font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>新年安全祈願 出欠の集計</h1><p>2027年1月8日（金）午前9時から 速谷神社</p></header>
+<main>
+  <form id="login">
+    <label for="pass">合言葉</label>
+    <input id="pass" type="password" autocomplete="current-password" autocapitalize="off">
+    <button class="main">集計を見る</button>
+  </form>
+  <p class="msg" id="msg" role="status"></p>
+  <section id="view" hidden>
+    <dl class="nums">
+      <div><dt>出席</dt><dd><span id="nYes">0</span><small> 名</small></dd></div>
+      <div><dt>欠席</dt><dd><span id="nNo">0</span><small> 名</small></dd></div>
+      <div><dt>回答</dt><dd><span id="nAll">0</span><small> 名</small></dd></div>
+    </dl>
+    <div class="tools">
+      <button class="main" id="line" type="button">LINEで案内を送る</button>
+      <button id="reload" type="button">最新にする</button>
+      <button id="csv" type="button">Excel用に保存</button>
+    </div>
+    <label for="filter">表示</label>
+    <select id="filter"><option value="all">全員</option><option value="yes">出席の人だけ</option><option value="no">欠席の人だけ</option></select>
+    <ul id="list"></ul>
+  </section>
+</main>
+<script src="config.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const KEY = 'anzen-kigan-2027-pass';
+  let pass = '', rows = [];
+  try { pass = localStorage.getItem(KEY) || ''; } catch {}
+  const when = s => new Date(s).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const el = (tag, text, cls) => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; };
+
+  const draw = () => {
+    const yes = rows.filter(r => r.attend).length;
+    $('nYes').textContent = yes; $('nNo').textContent = rows.length - yes; $('nAll').textContent = rows.length;
+    const f = $('filter').value;
+    const shown = rows.filter(r => f === 'all' || r.attend === (f === 'yes'));
+    $('list').replaceChildren(...shown.map(r => {
+      const li = document.createElement('li'), p = document.createElement('p');
+      p.append(r.company, document.createElement('br'), r.name + ' ', el('small', when(r.updated_at)));
+      const del = el('button', '消す');
+      del.type = 'button';
+      del.setAttribute('aria-label', `${r.company} ${r.name} の回答を消す`);
+      del.onclick = async () => {
+        if (!confirm(`${r.company} ${r.name} 様の回答を消します。元に戻せません。`)) return;
+        try { await kiganCall('anzen_kigan_delete', { p_pass: pass, p_id: r.id }); await load(); }
+        catch { $('msg').textContent = '消せませんでした。もう一度お試しください。'; }
+      };
+      li.append(el('b', r.attend ? '出席' : '欠席', r.attend ? '' : 'no'), p, del);
+      return li;
+    }));
+    if (!shown.length) $('list').append(el('p', rows.length ? '当てはまる回答はありません。' : 'まだ回答はありません。'));
+  };
+
+  const load = async () => {
+    try {
+      const got = await kiganCall('anzen_kigan_list', { p_pass: pass });
+      rows = got || [];
+      try { localStorage.setItem(KEY, pass); } catch {}
+      $('login').hidden = true; $('view').hidden = false;
+      $('msg').textContent = '';
+      draw();
+    } catch (e) {
+      if (String(e.message).includes('bad_pass')) {
+        try { localStorage.removeItem(KEY); } catch {}
+        $('login').hidden = false; $('view').hidden = true;
+        $('msg').textContent = '合言葉が違います。';
+      } else $('msg').textContent = '読み込めませんでした。電波を確かめて、もう一度お試しください。';
+    }
+  };
+
+  $('login').onsubmit = e => { e.preventDefault(); pass = $('pass').value.trim(); if (pass) load(); };
+  $('reload').onclick = load;
+  $('filter').onchange = draw;
+  $('line').onclick = () => {
+    const t = `新年安全祈願のご案内\n\n日時：2027年1月8日（金）午前9時から\n場所：速谷神社（廿日市市上平良308-1）\n\n下のページから、ご出欠をお知らせください。\n${new URL('./', location.href).href}`;
+    location.href = 'https://line.me/R/share?text=' + encodeURIComponent(t);
+  };
+  $('csv').onclick = () => {
+    // 先頭が = + - @ の文字は、Excel が計算式と見なさないように ' を付ける
+    const q = s => '"' + String(s).replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""') + '"';
+    const body = [['出欠', '会社名', 'お名前', '回答日時'], ...rows.map(r => [r.attend ? '出席' : '欠席', r.company, r.name, new Date(r.updated_at).toLocaleString('ja-JP')])]
+      .map(r => r.map(q).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + body], { type: 'text/csv' }));
+    a.download = '安全祈願_出欠.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  setInterval(() => { if (!$('view').hidden && !document.hidden) load(); }, 60000);
+  if (pass) load();
+}
+</script>
+</body>
+</html>
