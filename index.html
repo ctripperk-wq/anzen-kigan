@@ -38,11 +38,16 @@ dd b{font-size:20px;line-height:1.5;display:block}
 dd a{color:var(--red);display:inline-block;padding:6px 0}
 label,legend{display:block;font-weight:700;padding:0;margin-bottom:6px}
 input[type=text]{display:block;width:100%;height:54px;margin-bottom:20px;padding:0 14px;font:inherit;font-size:18px;color:var(--ink);background:#fff;border:1.5px solid #b79c86;border-radius:6px}
-fieldset{border:0;margin:0 0 22px;padding:0}
+.person{border:0;border-top:1px solid #e3cfa0;margin:0 0 20px;padding:14px 0 0;position:relative}
+.person legend{float:left;width:100%;min-height:44px;margin:0 0 4px;color:var(--red);font-size:19px;line-height:44px}
+.person legend+*{clear:both}
+.person input[type=text]{margin-bottom:12px}
+.del{position:absolute;right:0;top:14px;min-height:44px;padding:0 14px;font-size:15px;background:none;color:var(--ink);border:1.5px solid #b79c86;border-radius:6px}
+.add{width:100%;min-height:54px;margin:0 0 22px;font-size:18px;font-weight:700;color:var(--red);background:#fff;border:2px dashed var(--red);border-radius:6px}
 .pick{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .pick label{position:relative;margin:0}
 .pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.pick span{display:grid;place-items:center;height:76px;font-size:25px;border:2px solid #b79c86;border-radius:6px;background:#fff}
+.pick span{display:grid;place-items:center;height:64px;font-size:23px;border:2px solid #b79c86;border-radius:6px;background:#fff}
 .pick input:checked+span{color:#fff;background:var(--red);border-color:var(--red)}
 .pick input[value=no]:checked+span{background:#54443f;border-color:#54443f}
 button{font:inherit;cursor:pointer}
@@ -54,7 +59,9 @@ input:focus-visible,button:focus-visible,a:focus-visible,.pick input:focus-visib
 #done{text-align:center}
 #done h2{margin:0;font-size:26px;outline:0}
 #done .ans{margin:18px 0;padding:16px 8px;border-block:1px solid #e3cfa0;overflow-wrap:anywhere}
-#done strong{display:block;font-size:34px;line-height:1.4;color:var(--red)}
+#done ul{list-style:none;margin:10px 0 0;padding:0;text-align:left}
+#done li{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;padding:6px 8px}
+#done strong{font-size:23px;color:var(--red)}#done strong.no{color:#54443f}
 #dMsg{text-wrap:balance}
 .again{margin:0 4px 12px;min-height:48px;padding:0 22px;background:none;color:var(--ink);border:1.5px solid #b79c86;border-radius:6px}
 </style>
@@ -93,25 +100,18 @@ input:focus-visible,button:focus-visible,a:focus-visible,.pick input:focus-visib
     <form id="form" novalidate>
       <label for="company">会社名</label>
       <input type="text" id="company" name="company" maxlength="60" autocomplete="organization">
-      <label for="name">お名前</label>
-      <input type="text" id="name" name="name" maxlength="40" autocomplete="name">
-      <fieldset>
-        <legend>ご出欠</legend>
-        <div class="pick">
-          <label><input type="radio" name="attend" id="yes" value="yes"><span>出席</span></label>
-          <label><input type="radio" name="attend" id="no" value="no"><span>欠席</span></label>
-        </div>
-      </fieldset>
+      <div id="people"></div>
+      <button class="add" id="add" type="button">＋ 人を増やす</button>
       <p class="err" id="err" role="alert" hidden></p>
       <button class="send" id="send">回答を送る</button>
-      <p class="note">お一人ずつご回答ください。同じ会社名・お名前でもう一度送ると、新しい回答に置き換わります。</p>
+      <p class="note">同じ会社から何名でも、まとめてご回答いただけます。送った後も、このスマホから回答を変えられます。</p>
     </form>
     <div id="done" hidden>
       <h2 id="doneTitle" tabindex="-1">回答を受け付けました</h2>
-      <div class="ans"><span id="dCompany"></span><br><span id="dName"></span> 様<strong id="dAttend"></strong></div>
+      <div class="ans"><b id="dCompany"></b><ul id="dList"></ul></div>
       <p id="dMsg"></p>
       <button class="again" id="change" type="button">回答を変える</button>
-      <button class="again" id="other" type="button">別の方の回答</button>
+      <button class="again" id="other" type="button">別の回答を送る</button>
     </div>
   </div>
 </main>
@@ -120,37 +120,85 @@ input:focus-visible,button:focus-visible,a:focus-visible,.pick input:focus-visib
 {
   const $ = id => document.getElementById(id);
   const KEY = 'anzen-kigan-2027';
+  const MAX = 30;
+  const newBatch = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  // batch は「ひとまとまりの回答」の番号。送り直すとき、外した人を前の回答から消すために使う
+  let last = null, batch = newBatch(), seq = 0;
   const showErr = t => { $('err').textContent = t; $('err').hidden = !t; };
+  const cards = () => [...document.querySelectorAll('.person')];
+
+  const renumber = () => {
+    const all = cards();
+    all.forEach((c, i) => {
+      c.querySelector('legend').textContent = `${i + 1}人目`;
+      c.querySelector('.del').hidden = all.length === 1;
+      c.querySelector('.del').setAttribute('aria-label', `${i + 1}人目を外す`);
+    });
+    $('add').hidden = all.length >= MAX;
+  };
+  const addPerson = (p = {}) => {
+    const n = ++seq, c = document.createElement('fieldset');
+    c.className = 'person';
+    c.innerHTML = `<legend></legend>
+      <label for="name${n}">お名前</label>
+      <input type="text" id="name${n}" maxlength="40" autocomplete="${cards().length ? 'off' : 'name'}">
+      <div class="pick">
+        <label><input type="radio" name="attend${n}" value="yes"><span>出席</span></label>
+        <label><input type="radio" name="attend${n}" value="no"><span>欠席</span></label>
+      </div>
+      <button class="del" type="button">外す</button>`;
+    c.querySelector('input[type=text]').value = p.name || '';
+    if (typeof p.attend === 'boolean') c.querySelector(`input[value=${p.attend ? 'yes' : 'no'}]`).checked = true;
+    c.querySelector('.del').onclick = () => { c.remove(); showErr(''); renumber(); $('add').focus({ preventScroll: true }); };
+    $('people').append(c);
+    renumber();
+    return c;
+  };
+
   const showDone = (a, focus) => {
     $('dCompany').textContent = a.company;
-    $('dName').textContent = a.name;
-    $('dAttend').textContent = a.attend ? '出席' : '欠席';
-    $('dMsg').textContent = a.attend ? '当日、速谷神社でお待ちしております。' : 'ご連絡ありがとうございました。';
+    $('dList').replaceChildren(...a.people.map(p => {
+      const li = document.createElement('li'), n = document.createElement('span'), s = document.createElement('strong');
+      n.textContent = p.name + ' 様'; s.textContent = p.attend ? '出席' : '欠席'; if (!p.attend) s.className = 'no';
+      li.append(n, s);
+      return li;
+    }));
+    $('dMsg').textContent = a.people.some(p => p.attend) ? '当日、速谷神社でお待ちしております。' : 'ご連絡ありがとうございました。';
     $('form').hidden = true; $('done').hidden = false;
     if (focus) { $('doneTitle').focus({ preventScroll: true }); $('done').scrollIntoView({ block: 'center' }); }
   };
   const showForm = a => {
-    $('company').value = a.company || ''; $('name').value = a.name || '';
-    $('yes').checked = a.attend === true; $('no').checked = a.attend === false;
+    $('company').value = a.company || '';
+    $('people').replaceChildren();
+    (a.people || [{}]).forEach(addPerson);
     showErr(''); $('done').hidden = true; $('form').hidden = false;
   };
-  let last = null;
-  try { last = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (last && last.company && last.name) showDone(last);
 
-  $('change').onclick = () => { showForm(last); };
-  $('other').onclick = () => { showForm({ company: last.company }); $('name').focus(); };
+  showForm({});
+  try { last = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (last && last.batch && Array.isArray(last.people)) showDone(last); else last = null;
+
+  $('add').onclick = () => { addPerson().querySelector('input[type=text]').focus(); };
+  $('change').onclick = () => { batch = last.batch; showForm(last); };
+  $('other').onclick = () => { batch = newBatch(); showForm({}); $('company').focus(); };
 
   $('form').onsubmit = async e => {
     e.preventDefault();
-    const pick = document.querySelector('input[name=attend]:checked');
-    const a = { company: $('company').value.trim(), name: $('name').value.trim(), attend: pick ? pick.value === 'yes' : null };
-    if (!a.company) { showErr('会社名を入力してください。'); return $('company').focus(); }
-    if (!a.name) { showErr('お名前を入力してください。'); return $('name').focus(); }
-    if (a.attend === null) { showErr('出席か欠席を選んでください。'); return $('yes').focus(); }
+    const company = $('company').value.trim(), people = [], seen = new Set();
+    if (!company) { showErr('会社名を入力してください。'); return $('company').focus(); }
+    for (const [i, c] of cards().entries()) {
+      const box = c.querySelector('input[type=text]'), pick = c.querySelector('input:checked');
+      const name = box.value.trim(), key = name.normalize('NFKC').replace(/\s/g, '').toLowerCase();
+      if (!name) { showErr(`${i + 1}人目のお名前を入力してください。`); return box.focus(); }
+      if (seen.has(key)) { showErr(`${i + 1}人目のお名前が重なっています。`); return box.focus(); }
+      if (!pick) { showErr(`${i + 1}人目の出席か欠席を選んでください。`); return c.querySelector('input[type=radio]').focus(); }
+      seen.add(key);
+      people.push({ name, attend: pick.value === 'yes' });
+    }
+    const a = { batch, company, people };
     showErr(''); $('send').disabled = true; $('send').textContent = '送っています';
     try {
-      await kiganCall('anzen_kigan_submit', { p_company: a.company, p_name: a.name, p_attend: a.attend });
+      await kiganCall('anzen_kigan_submit', { p_batch: batch, p_company: company, p_people: people });
       last = a;
       try { localStorage.setItem(KEY, JSON.stringify(a)); } catch {}
       showDone(a, true);

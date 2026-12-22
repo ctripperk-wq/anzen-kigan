@@ -32,6 +32,7 @@ button{padding:0 16px;border:1.5px solid #b79c86;background:#fff;color:var(--ink
 .tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:20px}
 ul{list-style:none;margin:16px 0 0;padding:0;border-top:1px solid var(--line)}
 li{display:grid;grid-template-columns:3.6em 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+li.co{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;padding:16px 0 6px;font-weight:700;font-size:17px;overflow-wrap:anywhere}li.co span{font-size:15px;color:var(--red)}
 li b{text-align:center;padding:5px 0;border-radius:4px;background:var(--red);color:#fff}
 li b.no{background:#ddd2ca;color:var(--ink)}
 li p{margin:0;overflow-wrap:anywhere}li small{color:#6d5650;font-size:13px}
@@ -79,9 +80,10 @@ li button{padding:0 12px;font-weight:400}
     $('nYes').textContent = yes; $('nNo').textContent = rows.length - yes; $('nAll').textContent = rows.length;
     const f = $('filter').value;
     const shown = rows.filter(r => f === 'all' || r.attend === (f === 'yes'));
-    $('list').replaceChildren(...shown.map(r => {
+    let prev = null;
+    $('list').replaceChildren(...shown.flatMap(r => {
       const li = document.createElement('li'), p = document.createElement('p');
-      p.append(r.company, document.createElement('br'), r.name + ' ', el('small', when(r.updated_at)));
+      p.append(r.name + ' ', el('small', when(r.updated_at)));
       const del = el('button', '消す');
       del.type = 'button';
       del.setAttribute('aria-label', `${r.company} ${r.name} の回答を消す`);
@@ -91,7 +93,14 @@ li button{padding:0 12px;font-weight:400}
         catch { $('msg').textContent = '消せませんでした。もう一度お試しください。'; }
       };
       li.append(el('b', r.attend ? '出席' : '欠席', r.attend ? '' : 'no'), p, del);
-      return li;
+      const k = r.company.normalize('NFKC').replace(/\s/g, '').toLowerCase();
+      if (k === prev) return [li];
+      prev = k;
+      const same = rows.filter(x => x.company.normalize('NFKC').replace(/\s/g, '').toLowerCase() === k);
+      const y = same.filter(x => x.attend).length;
+      const head = el('li', r.company + ' ', 'co');
+      head.append(el('span', `出席${y}名・欠席${same.length - y}名`));
+      return [head, li];
     }));
     if (!shown.length) $('list').append(el('p', rows.length ? '当てはまる回答はありません。' : 'まだ回答はありません。'));
   };
@@ -99,7 +108,7 @@ li button{padding:0 12px;font-weight:400}
   const load = async () => {
     try {
       const got = await kiganCall('anzen_kigan_list', { p_pass: pass });
-      rows = got || [];
+      rows = (got || []).sort((a, b) => a.company.normalize('NFKC').replace(/\s/g, '').localeCompare(b.company.normalize('NFKC').replace(/\s/g, ''), 'ja') || b.attend - a.attend);
       try { localStorage.setItem(KEY, pass); } catch {}
       $('login').hidden = true; $('view').hidden = false;
       $('msg').textContent = '';
