@@ -41,7 +41,7 @@ li button{padding:0 12px;font-weight:400}
 </style>
 </head>
 <body>
-<header><h1>新年安全祈願 出欠の集計</h1><p>2027年1月8日（金）午前9時から 速谷神社</p></header>
+<header><h1>新年安全祈願 出欠の集計</h1><p>2027年1月8日（金）午前9時から 速谷神社<br>回答期限 12月28日（月）</p></header>
 <main>
   <form id="login">
     <label for="pass">合言葉</label>
@@ -126,7 +126,7 @@ li button{padding:0 12px;font-weight:400}
   $('reload').onclick = load;
   $('filter').onchange = draw;
   $('line').onclick = () => {
-    const t = `新年安全祈願のご案内\n\n日時：2027年1月8日（金）午前9時から\n場所：速谷神社（廿日市市上平良308-1）\n\n下のページから、ご出欠をお知らせください。\n${new URL('./', location.href).href}`;
+    const t = `新年安全祈願のご案内\n\n日時：2027年1月8日（金）午前9時から\n場所：速谷神社（廿日市市上平良308-1）\n\n下のページから、12月28日（月）までにご出欠をお知らせください。\n${new URL('./', location.href).href}`;
     location.href = 'https://line.me/R/share?text=' + encodeURIComponent(t);
   };
   $('csv').onclick = () => {
